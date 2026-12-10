@@ -8,11 +8,14 @@ This policy does not promise a stable API, an LTS branch, a patch schedule, prod
 
 ## Reporting a vulnerability
 
-EventHub plans to use GitHub Private Vulnerability Reporting after the public GitHub repository is created. It is not enabled now, and a private security reporting channel is currently unavailable.
+EventHub uses GitHub Private Vulnerability Reporting for security disclosures.
 
-Do not disclose sensitive vulnerability details, credentials, secrets, exploit instructions, or private logs in a public issue, pull request, or discussion. Until a private channel is activated and verified, retain those details privately and check this policy again after repository publication.
+To report a security vulnerability privately:
 
-This file will be updated only after GitHub Private Vulnerability Reporting has actually been enabled and the repository's **Report a vulnerability** entry has been verified. The current text does not claim that private reporting already works.
+1. Open the repository's **Security** tab on GitHub and select **Report a vulnerability** (`https://github.com/Ambisions/eventhub/security/advisories/new`).
+2. Provide a clear description of the issue, affected module(s) or endpoint(s), reproduction steps using synthetic data, and potential security impact.
+
+Do not disclose sensitive vulnerability details, credentials, secrets, exploit instructions, or private logs in a public issue, pull request, or discussion.
 
 ## Scope and expectations
 

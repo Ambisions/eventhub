@@ -94,4 +94,4 @@ Documentation must describe the current implementation and verified evidence. Do
 
 ## 10. Security reporting
 
-Do not report sensitive vulnerabilities through a public issue, pull request, or discussion. GitHub Private Vulnerability Reporting is planned but is not yet enabled because the public repository has not been created. Read [SECURITY.md](SECURITY.md) for the current reporting limitation before sharing any details.
+Do not report sensitive vulnerabilities through a public issue, pull request, or discussion. Use GitHub Private Vulnerability Reporting via the repository's **Security → Report a vulnerability** entry, and read [SECURITY.md](SECURITY.md) for reporting guidance and scope.

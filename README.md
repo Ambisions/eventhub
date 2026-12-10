@@ -1,8 +1,8 @@
 # EventHub
 
-[简体中文](README.md) | [English](README_EN.md)
+[English](README.md) | [简体中文](README_ZH.md)
 
-> 基于 Java 17 与 Spring Boot 的高并发活动预约与票务平台
+> High-Concurrency Event Booking & Ticketing Platform
 
 ![Java 17](https://img.shields.io/badge/Java-17-007396?logo=openjdk&logoColor=white)
 ![Spring Boot 3.5.16](https://img.shields.io/badge/Spring%20Boot-3.5.16-6DB33F?logo=springboot&logoColor=white)
@@ -11,43 +11,43 @@
 ![RabbitMQ 4.3](https://img.shields.io/badge/RabbitMQ-4.3-FF6600?logo=rabbitmq&logoColor=white)
 ![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-D22128)
 
-EventHub 是一个运行于单 JVM 的 Java 模块化单体，围绕库存正确性、订单生命周期、FLASH 抢票入口控制和异步通知设计。MySQL 保存权威业务状态，Redis Lua 负责 FLASH admission，RabbitMQ 提供支付提交后的 best-effort 通知基础。
+EventHub is a Java modular monolith running in a single JVM. It is designed around inventory correctness, order lifecycles, FLASH admission control, and asynchronous notifications. MySQL holds authoritative business state, Redis Lua handles FLASH admission, and RabbitMQ provides a post-commit best-effort notification foundation. High concurrency is an architectural objective, not an unverified performance claim.
 
-**核心亮点**
+**Core highlights**
 
-- MySQL 条件更新与数据库约束共同防止超卖、破坏库存守恒和重复有效购买。
-- NORMAL 与 FLASH 两条预约链路共享权威 MySQL 订单和库存模型。
-- Order、Inventory 与 Ticket 在支付时加入同一个本地事务。
-- RabbitMQ 通知投影具备消费幂等，但明确保留 best-effort 交付边界。
+- MySQL conditional updates and database constraints prevent overselling, inventory drift, and duplicate active purchases.
+- NORMAL and FLASH reservation paths share the same authoritative MySQL order and inventory model.
+- Order, Inventory, and Ticket participate in one local transaction during payment.
+- The RabbitMQ notification projection is idempotent while retaining an explicit best-effort delivery boundary.
 
-**快速导航**：[架构](docs/architecture/overview.md) · [核心流程](docs/architecture/core-flows.md) · [本地运行](docs/deployment/local-development.md) · [HTTP API](docs/api/http-api.md)
+**Quick navigation**: [Architecture](docs/architecture/overview.md) · [Core flows](docs/architecture/core-flows.md) · [Local setup](docs/deployment/local-development.md) · [HTTP API](docs/api/http-api.md)
 
-## 1. 项目概览与目标
+## 1. Project Overview & Goals
 
-EventHub 面向技术大会、沙龙、展览和演出等预约场景，重点展示业务正确性如何从简单数据库事务逐步演进到 Redis 和 RabbitMQ，而不是堆砌中间件。
+EventHub targets booking scenarios such as technical conferences, meetups, exhibitions, and performances. Its focus is to demonstrate how business correctness evolves from straightforward database transactions to Redis and RabbitMQ, rather than accumulating middleware for its own sake.
 
-- **架构形态**：Java Modular Monolith；`eventhub-app` 是唯一 Composition Root，所有模块运行于同一 JVM。
-- **模块协作**：Controller 与默认跨领域编排位于 `eventhub-app`；Reserve、Pay、Cancel、Timeout、Refund 是由 `eventhub-order` 持有事务编排的冻结窄例外，参与模块仍仅通过公开 `api` package 加入流程。
-- **数据职责**：MySQL 是 Source of Truth；Redis 是 FLASH admission/execution state；RabbitMQ 是通知传输层。
-- **工程目标**：业务正确性、数据一致性、幂等、失败边界、可验证性和可解释的架构演进。
+- **Architecture**: a Java modular monolith; `eventhub-app` is the only Composition Root, and all modules run in one JVM.
+- **Module collaboration**: controllers and cross-domain orchestration live in `eventhub-app` by default. Reserve, Pay, Cancel, Timeout, and Refund are frozen narrow exceptions transactionally orchestrated by `eventhub-order`, with participating modules still joining only through public `api` packages.
+- **Data responsibilities**: MySQL is the Source of Truth; Redis stores FLASH admission/execution state; RabbitMQ transports notifications.
+- **Engineering goals**: business correctness, data consistency, idempotency, explicit failure boundaries, verifiability, and explainable architectural evolution.
 
-全局角色只有 `USER` 和 `ADMIN`。Organizer 表示 Event 资源所有者，不是第三种全局角色。
+The only global roles are `USER` and `ADMIN`. Organizer denotes ownership of an Event resource; it is not a third global role.
 
-## 2. 功能与当前状态
+## 2. Features & Current Status
 
-| 状态 | 能力 |
+| Status | Capabilities |
 | --- | --- |
-| **IMPLEMENTED** | 注册/登录、JWT 认证、Event/Session 管理、Organizer ownership、库存配置、NORMAL/FLASH 预约、`WAIT_PAY` 生命周期、支付/取消/超时、退款、Ticket 签发/查询/核销 |
-| **FOUNDATION IMPLEMENTED** | `TicketIssuedEvent`、提交后 best-effort RabbitMQ 发布、durable direct topology、Consumer 本地事务、`user_notification` 持久化、重复消息幂等 |
-| **PLANNED / DEFERRED** | Transactional Outbox、Publisher Confirm/Return、Retry/DLQ、自动对账、Benchmark、CI |
+| **IMPLEMENTED** | Registration/login, JWT authentication, Event/Session management, organizer ownership, inventory configuration, NORMAL/FLASH reservation, the `WAIT_PAY` lifecycle, payment/cancellation/timeout, refund, and Ticket issue/query/check-in |
+| **FOUNDATION IMPLEMENTED** | `TicketIssuedEvent`, post-commit best-effort RabbitMQ publishing, durable direct topology, a consumer-local transaction, `user_notification` persistence, and duplicate-message idempotency |
+| **PLANNED / DEFERRED** | Transactional Outbox, Publisher Confirm/Return, Retry/DLQ, automatic reconciliation, benchmarks, and CI |
 
-当前边界：
+Current boundaries:
 
-- Notification 不保证交付，尚无 Outbox、Publisher Confirm/Return、Retry/DLQ 或通知查询 API。
-- FLASH 执行 `Redis Lua admission → 同步 MySQL reservation`；没有 Redis queue、异步订单创建或 Redis/MySQL 原子提交。
-- FLASH 的提交后 Redis 同步属于 best-effort，尚无自动对账和 Redis crash recovery。
+- Notification delivery is not guaranteed. There is no Outbox, Publisher Confirm/Return, Retry/DLQ, or notification query API.
+- FLASH executes `Redis Lua admission → synchronous MySQL reservation`; it has no Redis queue, asynchronous order creation, or atomic Redis/MySQL commit.
+- Post-commit FLASH synchronization to Redis is best-effort, with no automatic reconciliation or Redis crash recovery.
 
-## 3. 架构
+## 3. Architecture
 
 ```text
 Client
@@ -59,134 +59,134 @@ Client
         → RabbitMQ (best-effort notification transport)
 ```
 
-这是单部署单元、单 JVM 的模块化单体，不是微服务系统。模块边界、事务归属和基础设施职责详见[架构概览](docs/architecture/overview.md)。
+This is a modular monolith deployed as one unit in one JVM, not a microservice system. See the [architecture overview](docs/architecture/overview.md) for module boundaries, transaction ownership, and infrastructure responsibilities.
 
-## 4. 核心业务流程
+## 4. Core Business Flows
 
-| 流程 | 当前实现 | 关键边界 |
+| Flow | Current implementation | Key boundary |
 | --- | --- | --- |
-| **NORMAL** | MySQL 条件扣减库存，并在本地事务内创建 `WAIT_PAY` Order | 热门库存行可能产生数据库竞争 |
-| **FLASH** | Redis Lua admission 后同步执行 MySQL Reservation，再 best-effort settle Redis | Redis Lua 与 MySQL commit 不是原子分布式事务 |
-| **Payment** | Order `WAIT_PAY → PAID`、Inventory `locked → sold`、Ticket 签发在同一 MySQL 事务中完成 | 原子性边界限定在单数据库本地事务 |
-| **Notification** | Pay 提交后 best-effort 发布 `TicketIssuedEvent`，Consumer 独立事务写入通知投影 | Broker/JVM 失败窗口下不保证通知交付 |
+| **NORMAL** | Conditionally decrement MySQL inventory and create a `WAIT_PAY` Order in a local transaction | A hot Session can still contend on the database inventory row |
+| **FLASH** | Perform Redis Lua admission, synchronously reserve in MySQL, then settle Redis on a best-effort basis | Redis Lua and the MySQL commit do not form an atomic distributed transaction |
+| **Payment** | Commit Order `WAIT_PAY → PAID`, Inventory `locked → sold`, and Ticket issuance in one MySQL transaction | Atomicity is limited to the single-database local transaction |
+| **Notification** | After Pay commits, publish `TicketIssuedEvent` on a best-effort basis and persist its projection in a consumer-local transaction | Notification delivery is not guaranteed across broker/JVM failure windows |
 
-完整时序、失败分类和状态机见[核心流程](docs/architecture/core-flows.md)。
+See [core flows](docs/architecture/core-flows.md) for complete sequences, failure classifications, and state machines.
 
-## 5. 工程亮点
+## 5. Engineering Highlights
 
-### 5.1 MySQL 条件库存更新
+### 5.1 Conditional MySQL Stock Update
 
-- **问题**：并发请求可能同时看到剩余库存并发生超卖。
-- **决策**：使用带 `available_stock > 0` 条件的原子 `UPDATE`，以 affected rows 判定成功。
-- **保证**：同一库存行上只有实际扣减成功的请求进入后续流程。
-- **取舍**：高热 Session 仍可能在 MySQL 行锁上竞争。参见 [InventoryMapper.xml](eventhub-inventory/src/main/resources/mapper/inventory/InventoryMapper.xml) 和 [NormalReservationConcurrencyIntegrationTest](eventhub-app/src/test/java/com/eventhub/order/NormalReservationConcurrencyIntegrationTest.java)。
+- **Problem**: concurrent requests can observe the same remaining stock and oversell it.
+- **Decision**: use an atomic `UPDATE` guarded by `available_stock > 0`, with affected rows determining success.
+- **Guarantee**: only requests that actually decrement the inventory row continue through the flow.
+- **Trade-off**: a hot Session can still contend on a MySQL row lock. See [InventoryMapper.xml](eventhub-inventory/src/main/resources/mapper/inventory/InventoryMapper.xml) and [NormalReservationConcurrencyIntegrationTest](eventhub-app/src/test/java/com/eventhub/order/NormalReservationConcurrencyIntegrationTest.java).
 
-### 5.2 库存守恒
+### 5.2 Inventory Conservation
 
-- **问题**：多条生命周期路径可能造成库存分量为负或总量漂移。
-- **决策**：Flyway CHECK 约束要求各库存分量非负且 `available + locked + sold = total`。
-- **保证**：数据库拒绝破坏库存守恒的不合法写入。
-- **取舍**：约束保护 MySQL 权威状态，但不能消除 Redis/MySQL 的短暂同步窗口。参见[数据库 Schema](docs/database/schema.md)与[索引和约束](docs/database/indexes.md)。
+- **Problem**: multiple lifecycle paths can make inventory components negative or let their total drift.
+- **Decision**: Flyway CHECK constraints require non-negative components and `available + locked + sold = total`.
+- **Guarantee**: MySQL rejects writes that violate the inventory invariant.
+- **Trade-off**: the constraints protect authoritative MySQL state but cannot remove a temporary Redis/MySQL synchronization window. See the [database schema](docs/database/schema.md) and [indexes and constraints](docs/database/indexes.md).
 
-### 5.3 单用户单场次购买保护
+### 5.3 One Purchase per User and Session
 
-- **问题**：同一用户可能重复创建有效订单或通过终态转换绕过限制。
-- **决策**：生成列 `purchase_guard` 与唯一约束共同覆盖 `WAIT_PAY`、`PAID`、`REFUNDED`。
-- **保证**：同一用户和 Session 只能保留一条有效或历史购买记录；`CANCELLED`、`CLOSED` 才释放 guard。
-- **取舍**：`REFUNDED` 不允许重新购买同一 Session，这是明确的 V1 业务规则。参见 [OrderMapper.xml](eventhub-order/src/main/resources/mapper/order/OrderMapper.xml) 和 [schema.md](docs/database/schema.md)。
+- **Problem**: a user could create duplicate effective orders or bypass the rule through terminal transitions.
+- **Decision**: a generated `purchase_guard` column and unique constraint cover `WAIT_PAY`, `PAID`, and `REFUNDED`.
+- **Guarantee**: one user and Session retain at most one active or historical purchase record; only `CANCELLED` and `CLOSED` release the guard.
+- **Trade-off**: `REFUNDED` does not permit repurchasing the same Session; this is an explicit V1 business rule. See [OrderMapper.xml](eventhub-order/src/main/resources/mapper/order/OrderMapper.xml) and [schema.md](docs/database/schema.md).
 
-### 5.4 Order / Inventory / Ticket 事务原子性
+### 5.4 Order / Inventory / Ticket Transaction Atomicity
 
-- **问题**：支付成功但库存未售出或 Ticket 未签发会形成跨领域不一致。
-- **决策**：Order 拥有支付事务编排，Inventory 和 Ticket 通过公开 API 加入同一个 MySQL 事务。
-- **保证**：三者全部提交或全部回滚。
-- **取舍**：该保证依赖模块化单体的单数据库事务边界。参见 [PaymentTicketAtomicityIntegrationTest](eventhub-app/src/test/java/com/eventhub/order/PaymentTicketAtomicityIntegrationTest.java)。
+- **Problem**: a paid Order without sold inventory or an issued Ticket would create cross-domain inconsistency.
+- **Decision**: Order owns payment orchestration, while Inventory and Ticket join the same MySQL transaction through public APIs.
+- **Guarantee**: all three changes commit or roll back together.
+- **Trade-off**: this guarantee relies on the modular monolith's single-database transaction boundary. See [PaymentTicketAtomicityIntegrationTest](eventhub-app/src/test/java/com/eventhub/order/PaymentTicketAtomicityIntegrationTest.java).
 
 ### 5.5 Redis Lua FLASH Admission
 
-- **问题**：热门 FLASH 请求直接竞争数据库会放大入口压力。
-- **决策**：使用四个 Lua primitive 原子处理准备、admission、settle 和订单生命周期同步。
-- **保证**：每个 Lua 操作内部的库存与用户状态转换是原子的。
-- **取舍**：Lua 原子性不能覆盖后续 MySQL commit；模糊失败会保守保留 pending，且当前没有自动对账。参见 [flash_reserve.lua](eventhub-inventory/src/main/resources/lua/flash_reserve.lua) 和 [FlashReservationFailureIntegrationTest](eventhub-app/src/test/java/com/eventhub/flash/FlashReservationFailureIntegrationTest.java)。
+- **Problem**: sending every popular FLASH request directly to MySQL amplifies entry-point contention.
+- **Decision**: use four Lua primitives for preparation, admission, settlement, and order-lifecycle synchronization.
+- **Guarantee**: inventory and user-state transitions are atomic within each Lua operation.
+- **Trade-off**: Lua atomicity cannot cover the subsequent MySQL commit; ambiguous failures conservatively retain pending state, and there is no automatic reconciliation. See [flash_reserve.lua](eventhub-inventory/src/main/resources/lua/flash_reserve.lua) and [FlashReservationFailureIntegrationTest](eventhub-app/src/test/java/com/eventhub/flash/FlashReservationFailureIntegrationTest.java).
 
-### 5.6 RabbitMQ 幂等通知投影
+### 5.6 Idempotent RabbitMQ Notification Projection
 
-- **问题**：消息可能重复投递，而通知持久化失败不应回滚已经提交的支付。
-- **决策**：支付提交后 best-effort 发布；Consumer 使用独立本地事务，并以 `event_id` 和 `(type, business_reference)` 双重唯一约束校验幂等。
-- **保证**：等价重复不会创建第二条通知投影，冲突重复会失败。
-- **取舍**：当前 `AUTO` acknowledgement/no-requeue 基线没有 Outbox、Confirm/Return 或 Retry/DLQ，因此不保证交付。参见 [UserNotificationService](eventhub-notification/src/main/java/com/eventhub/notification/service/UserNotificationService.java) 和 [UserNotificationConsumerIntegrationTest](eventhub-app/src/test/java/com/eventhub/notification/UserNotificationConsumerIntegrationTest.java)。
+- **Problem**: messages may be delivered more than once, while notification persistence failures must not reverse an already committed payment.
+- **Decision**: publish on a post-commit best-effort basis; the consumer uses an independent local transaction and validates idempotency through unique `event_id` and `(type, business_reference)` constraints.
+- **Guarantee**: an equivalent duplicate does not create a second projection, while conflicting duplicate facts fail.
+- **Trade-off**: the current `AUTO` acknowledgement/no-requeue baseline has no Outbox, Confirm/Return, or Retry/DLQ, so delivery is not guaranteed. See [UserNotificationService](eventhub-notification/src/main/java/com/eventhub/notification/service/UserNotificationService.java) and [UserNotificationConsumerIntegrationTest](eventhub-app/src/test/java/com/eventhub/notification/UserNotificationConsumerIntegrationTest.java).
 
-## 6. 技术栈
+## 6. Technology Stack
 
-| 层次 | 技术 |
+| Layer | Technology |
 | --- | --- |
-| Runtime | Java 17、Spring Boot 3.5.16、Spring MVC |
-| Security | Spring Security、JWT |
-| Persistence | MyBatis-Plus 3.5.17、MyBatis XML、Flyway |
+| Runtime | Java 17, Spring Boot 3.5.16, Spring MVC |
+| Security | Spring Security, JWT |
+| Persistence | MyBatis-Plus 3.5.17, MyBatis XML, Flyway |
 | Database | MySQL 8.4.11 / InnoDB |
-| High-concurrency admission | Redis 8.2.9、Spring Data Redis、Lettuce、Redis Lua |
-| Messaging | RabbitMQ 4.3.5-management、Spring AMQP |
-| Testing | JUnit 5、Mockito、MockMvc、真实 MySQL/Redis/RabbitMQ 集成测试 |
-| Build | Maven Wrapper 3.3.4、Maven 3.9.16 |
+| High-concurrency admission | Redis 8.2.9, Spring Data Redis, Lettuce, Redis Lua |
+| Messaging | RabbitMQ 4.3.5-management, Spring AMQP |
+| Testing | JUnit 5, Mockito, MockMvc, real MySQL/Redis/RabbitMQ integration tests |
+| Build | Maven Wrapper 3.3.4, Maven 3.9.16 |
 
-## 7. 快速开始
+## 7. Quick Start
 
-前置要求：Git、JDK 17、Docker Engine、`docker compose`，并确保本地端口 `3306`、`6379`、`5672`、`15672`、`8080` 可用。
+Prerequisites: Git, JDK 17, Docker Engine, and `docker compose`, with host ports `3306`, `6379`, `5672`, `15672`, and `8080` available.
 
-> 在执行下面的构建和启动命令前，请先完整遵循[本地开发指南](docs/deployment/local-development.md)：复制 `.env.example` 为 `.env`，安全导入环境变量到运行 Java 的同一个终端，并生成随机 32-byte `EVENTHUB_JWT_SECRET_BASE64`。宿主 Java 进程不会自动读取 `.env`。
+> Before running the build and startup commands below, follow the complete [local development guide](docs/deployment/local-development.md): copy `.env.example` to `.env`, safely import its variables into the same shell that will run Java, and generate a random 32-byte `EVENTHUB_JWT_SECRET_BASE64`. The host Java process does not load `.env` automatically.
 
-启动并等待 MySQL、Redis、RabbitMQ healthy：
+Start the infrastructure and wait for MySQL, Redis, and RabbitMQ to become healthy:
 
 ```sh
 docker compose up -d
 docker compose ps
 ```
 
-PowerShell：
+PowerShell:
 
 ```powershell
 .\mvnw.cmd -pl eventhub-app -am package -DskipTests
 java -jar .\eventhub-app\target\eventhub-app.jar --server.address=127.0.0.1
 ```
 
-POSIX：
+POSIX:
 
 ```sh
 sh ./mvnw -pl eventhub-app -am package -DskipTests
 java -jar eventhub-app/target/eventhub-app.jar --server.address=127.0.0.1
 ```
 
-最小 Smoke Path：`Register → Login → GET /api/users/me`。请求示例和响应契约见 [HTTP API](docs/api/http-api.md)。
+Minimal smoke path: `Register → Login → GET /api/users/me`. See the [HTTP API guide](docs/api/http-api.md) for requests and response contracts.
 
-默认 Compose 发布端口和上述本地 HTTP 启动示例均限制到 `127.0.0.1`，不是生产部署配置。Gate B 已在修复前的冻结基线上通过 Windows 本地 fresh clone、Docker、应用启动和 HTTP Smoke；本次 loopback 调整仅作静态验证，未重新运行 Quickstart。POSIX/Linux/macOS 完整工作流和 GitHub remote clone 尚未验证。
+The default Compose published ports and the local HTTP startup examples above are restricted to `127.0.0.1`; they are not a production deployment configuration. Gate B passed Windows local fresh-clone, Docker, application startup, and HTTP smoke verification on the frozen baseline before this remediation. The loopback changes have only been statically verified; Quick Start was not rerun. The complete POSIX/Linux/macOS workflow and GitHub remote cloning remain unverified.
 
-## 8. 测试与验证
+## 8. Testing & Verification
 
-已冻结的本地验证记录（本 Batch 未重新执行）：
+Frozen local verification records (not rerun in this batch):
 
-| 范围 | Suites | Tests | Failures | Errors | Skipped | 结果 |
+| Scope | Suites | Tests | Failures | Errors | Skipped | Result |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 2026-10-12：历史 Full Maven Reactor | 77 | 365 | 0 | 0 | 0 | `BUILD SUCCESS` |
-| 2026-10-16：Windows 本地 fresh clone `clean verify` | 77 | 365 | 0 | 0 | 0 | `BUILD SUCCESS`，Exit Code `0` |
+| 2026-10-12: historical Full Maven Reactor | 77 | 365 | 0 | 0 | 0 | `BUILD SUCCESS` |
+| 2026-10-16: Gate C, Windows local fresh-clone `clean verify` | 77 | 365 | 0 | 0 | 0 | `BUILD SUCCESS`, Exit Code `0` |
 
- 条目是[开发进度](docs/development/progress.md)保存的历史基线；本次 Public Release 在 loopback 修复前基线上的真实回归，完整覆盖 Root + 9 Modules，不代表修改后的配置已重新运行。两者均不是 GitHub CI 状态、跨平台或生产部署验证。原始日志、XML 和临时凭据仅保留本地，不公开上传。项目当前没有可公开的 Benchmark 测量结果，不声明 QPS、TPS、P95/P99 或覆盖率数字。
+The 2026-10-12 entry is the historical baseline preserved in [development progress](docs/development/progress.md). Gate C is this Public Release's actual regression on the baseline before the loopback remediation, covering Root + 9 Modules; it does not verify a runtime rerun of the changed configuration. Neither record is a GitHub CI status, cross-platform verification, or production deployment verification. Keep raw logs, XML, and temporary credentials local; do not publish them. The project currently has no publishable benchmark measurements and makes no QPS, TPS, P95/P99, or coverage claim.
 
-## 9. 文档与路线图
+## 9. Documentation & Roadmap
 
-| 文档 | 内容 |
+| Document | Contents |
 | --- | --- |
-| [架构概览](docs/architecture/overview.md) | 模块边界、依赖方向、事务和基础设施职责 |
-| [核心流程](docs/architecture/core-flows.md) | NORMAL、FLASH、支付、通知、状态机和失败边界 |
-| [本地开发](docs/deployment/local-development.md) | 环境变量、安全密钥、构建、运行和 Smoke Test |
-| [HTTP API](docs/api/http-api.md) | 认证、端点、请求响应和错误语义 |
-| [数据库 Schema](docs/database/schema.md) / [索引与约束](docs/database/indexes.md) | 表、字段、索引和数据库安全线 |
-| [V1 Specification](docs/specification/eventhub-v1.md) | 原始需求、演进路线和规划边界 |
-| [Development Progress](docs/development/progress.md) | 已完成阶段、历史验证和后续工作 |
+| [Architecture overview](docs/architecture/overview.md) | Module boundaries, dependency direction, transactions, and infrastructure responsibilities |
+| [Core flows](docs/architecture/core-flows.md) | NORMAL, FLASH, payment, notification, state machines, and failure boundaries |
+| [Local development](docs/deployment/local-development.md) | Environment variables, secret generation, build, startup, and smoke testing |
+| [HTTP API](docs/api/http-api.md) | Authentication, endpoints, requests, responses, and error semantics |
+| [Database schema](docs/database/schema.md) / [Indexes and constraints](docs/database/indexes.md) | Tables, fields, indexes, and database safety lines |
+| [V1 Specification](docs/specification/eventhub-v1.md) | Original requirements, evolution path, and planned boundaries |
+| [Development Progress](docs/development/progress.md) | Completed phases, historical verification, and follow-up work |
 
-后续方向包括 Transactional Outbox、Publisher Confirm/Return、Retry/DLQ、自动对账、真实性能 Benchmark 和 CI；这些能力均为 **PLANNED / DEFERRED**，没有承诺实施日期。
+Potential next steps include Transactional Outbox, Publisher Confirm/Return, Retry/DLQ, automatic reconciliation, measured performance benchmarks, and CI. All are **PLANNED / DEFERRED**, with no promised delivery date.
 
-## 10. 贡献、安全与许可证
+## 10. Contributing, Security & License
 
-- 贡献前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- 安全报告规则见 [SECURITY.md](SECURITY.md)。GitHub Private Vulnerability Reporting 尚未启用，当前没有私密报告渠道；请勿在公开 Issue 中披露未修复漏洞。
-- 项目采用 [Apache License 2.0](LICENSE)。第三方归属信息见 [NOTICE](NOTICE)。
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing.
+- See [SECURITY.md](SECURITY.md) for security reporting guidance. GitHub Private Vulnerability Reporting is enabled—use the repository's **Security → Report a vulnerability** tab instead of disclosing unpatched vulnerabilities in public Issues.
+- EventHub is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for third-party attribution.
